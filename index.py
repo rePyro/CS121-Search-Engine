@@ -13,16 +13,17 @@ LEXICON_PATH     = "lexicon.json"
 DOC_COUNT_PATH   = "doc_count.json"
 
 # dump-specific globals
-DUMP_EVERY = 10000  # every X documents parsed, dump the INDEX    NOTE: should be 10000 on non-debug runs
+DUMP_EVERY = 10000  # hyperparameter of successful doc indexes before dump NOTE: should be 10000 on non-debug runs
 LAST_DUMP_COUNT = 0 # counts how many documents parsed since last dump
 PARTIAL_PATHS = []  # lists each partial file name before merge
 
 # general globals
-DOC_ID_COUNT = 0       # counts how many documents were parsed for ID purposes
-SKIPPED_DUPE_COUNT = 0 # counts how many documents were already in SEEN_URLS 
-SEEN_URLS = set()      # tracks all seen documents (defragged first)
-POSTING_LIST = {}      # tracks each document's Posting data
-DOC_DICT = {}          # tracks each document's ID and URL as a pair
+DOC_ID_COUNT = 0                # counts how many documents were parsed for ID purposes
+SKIPPED_DUPE_COUNT = 0          # counts how many documents were already in SEEN_URLS 
+SEEN_URLS = set()               # tracks all seen documents (defragged first)
+POSTING_LIST = {}               # tracks each document's Posting data
+DOC_DICT = {}                   # tracks each document's ID and URL as a pair
+DOC_DICT_PATH = "doc_dict.json" # file name of the document dictionary
 
 def index(filepath: str) -> None:
     # global, to save reassignment across runtime (mutators/accessors don't need global)
@@ -85,7 +86,22 @@ def dump() -> None:
 
 
 def _extract_line_data(line: str) -> list[str]:
-    return line.rstrip("\n").split("\t", 1)
+    # split and return [term, postings_json]
+    # recall: the line's format, as defined in the dump() function, is f"{token}\t{postings_json}\n"
+    return line.rstrip("\n").split("\t", 1) 
+
+def _create_heap_from_files(heap: list[tuple[str, int, str]], files: list[TextIO]) -> None:
+    for i in range(len(files)):
+        # take the next file and save its first line, if it exists
+        file = files[i]
+        line = file.readline()
+        if (line == ""): continue
+
+        # extract term and posting list from the line
+        term, postings_json = _extract_line_data(line)
+
+        # push (add to end and bubble up) to heap
+        heapq.heappush(heap, (term, i, postings_json))
 
 def merge(partial_paths: list[str]) -> None:
     """
@@ -100,39 +116,25 @@ def merge(partial_paths: list[str]) -> None:
         * 3e: Refill min-heap with the used files' next lines.
     * 4: Save the lexicon and document count.
     """
-    ## Step 1 ##
     # Note: ExitStack() manages the context managers of a variable number of files, closing them in LIFO/stack order.
     with contextlib.ExitStack() as stack:
+        ## Step 1 ##
         # list of opened files
         files: list[TextIO] = []
 
         # list of paths -> list of opened files set to "r"
         for path in partial_paths:
-            # enter_context() returns open()'s __enter__ and adds its __exit__ to stack's own __exit__.
-            files.append(
-                stack.enter_context(
-                    open(path, "r", encoding="utf-8")
-                )
-            )
+            # enter_context() adds open()'s __exit__ to stack's own __exit__, and returns open()'s __enter__ result.
+            files.append(stack.enter_context(open(path, "r", encoding="utf-8")))
 
         # create the final index file and lexicon
         final_index: BinaryIO = stack.enter_context(open(FINAL_INDEX_PATH, "wb"))
         offset: int = 0 # bytes written so far
-        lexicon: dict[str, tuple[int, int]] = {} # term : (offset, df)
+        lexicon: dict[str, tuple[int, int]] = {} # {term : (offset, df)}
 
         ## Step 2 ##
-        heap: list[tuple[str, int, str]] = [] # formatted as (term, file_num, postings)
-
-        for file_num in range(len(files)):
-            file = files[file_num]
-            line = file.readline()
-            if (line == ""): continue
-
-            # extract term and posting list from the line
-            term, postings_text = _extract_line_data(line)
-
-            # push (add to end and bubble up) to heap
-            heapq.heappush(heap, (term, file_num, postings_text))
+        heap: list[tuple[str, int, str]] = [] # (term, file_num, postings)
+        _create_heap_from_files(heap, files)  # initialize heap
 
         ## Step 3 ##
         while (heap != []):
@@ -177,16 +179,16 @@ def merge(partial_paths: list[str]) -> None:
 
                 # if the file is not exhausted yet, add the next term to heap.
                 if line:  
-                    term, postings_text = _extract_line_data(line)
-                    heapq.heappush(heap, (term, file_num, postings_text))
+                    term, postings_json = _extract_line_data(line)
+                    heapq.heappush(heap, (term, file_num, postings_json))
             
     ## Step 4 ##
     # save lexicon
     with open(LEXICON_PATH, "w", encoding="utf-8") as file:
         json.dump(lexicon, file)
 
-    # fetch N from doc_dict.json
-    with open("doc_dict.json", "r", encoding="utf-8") as file:
+    # fetch N from DOC_DICT_PATH
+    with open(DOC_DICT_PATH, "r", encoding="utf-8") as file:
         n = len(json.load(file))
     # save N to meta
     with open(DOC_COUNT_PATH, "w", encoding="utf-8") as file:
@@ -219,8 +221,8 @@ def main():
     if (POSTING_LIST):
         dump()
 
-    # dump DOC_DICT to doc_dict.json
-    with open("doc_dict.json", "w", encoding="utf-8") as file:
+    # dump DOC_DICT to DOC_DICT_PATH
+    with open(DOC_DICT_PATH, "w", encoding="utf-8") as file:
         json.dump(DOC_DICT, file)
 
     # create final index, alongside lexicon and document count, N, in META_PATH

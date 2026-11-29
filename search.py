@@ -46,6 +46,8 @@ def search(query: str, k: int = 5) -> list[SearchResult]:
     for doc_id in scores:
         scores[doc_id] /= index_API.get_norm(doc_id)
 
+    # TODO: add anchor & pagerank
+
     #                                              entry[1] is the score
     top = sorted(scores.items(), key=lambda entry: entry[1], reverse=True)
     top = top[:k]

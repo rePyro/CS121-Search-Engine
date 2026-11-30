@@ -7,6 +7,7 @@ import contextlib
 from typing import TextIO, BinaryIO
 import heapq
 import gc
+import math
 
 # ignore a particular warning from bs4 to clean up terminal output
 import warnings
@@ -14,6 +15,8 @@ from bs4 import XMLParsedAsHTMLWarning
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 # merge-specific globals
+NORMS_PATH       = "doc_norms.json"  
+MIN_NORM_LEN     = 100 # floor, preventing tiny pages from unfairly ranking high
 FINAL_INDEX_PATH = "index_final.txt"
 LEXICON_PATH     = "lexicon.json"
 DOC_COUNT_PATH   = "doc_count.json"
@@ -182,6 +185,7 @@ def merge(partial_paths: list[str]) -> None:
         final_index: BinaryIO = stack.enter_context(open(FINAL_INDEX_PATH, "wb")) 
         offset: int = 0                          # counts the bytes written so far
         lexicon: dict[str, tuple[int, int]] = {} # formatted as {term : (offset, df)}
+        doc_len: dict[int, int] = {}             # {doc_id : total token count}, used for norms
         files: list[TextIO] = []                 # holds all file streams
 
         # list[str] -> list[TextIO] set to "r"
@@ -197,6 +201,10 @@ def merge(partial_paths: list[str]) -> None:
         while (len(min_heap) > 0):
             ## Step 3a ##
             combined_postings, smallest_term, used_files = _pop_and_merge_term(min_heap)
+            
+            # add each posting's tf (posting[1]) to its document's running length (posting[0] is the doc_id)
+            for posting in combined_postings:
+                doc_len[posting[0]] = doc_len.get(posting[0], 0) + posting[1]
 
             # re-JSON the Pythonic combined_postings
             combined_postings_json: str = json.dumps(combined_postings, separators=(",", ":"))
@@ -226,6 +234,13 @@ def merge(partial_paths: list[str]) -> None:
     # save N to DOC_COUNT_PATH
     with open(DOC_COUNT_PATH, "w", encoding="utf-8") as file:
         json.dump({"N": n}, file)
+
+    # norm = sqrt(token count), with a floor. Skip index 0 due to DOC_ID starting at 1.
+    norms: list[float] = [1.0] * (n + 1) # makes n + 1 entries of 1.0
+    for doc_id, length in doc_len.items():
+        norms[doc_id] = math.sqrt(max(length, MIN_NORM_LEN))
+    with open(NORMS_PATH, "w", encoding="utf-8") as file:
+        json.dump(norms, file)
 
 
 

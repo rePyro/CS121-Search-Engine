@@ -11,6 +11,8 @@ LEXICON: dict[str, tuple[int, int]] = None # type: ignore
 DOC_DICT: dict[int, str] = {}
 # int of document count
 DOC_COUNT: int = 0
+# list of document length norms, indexed by document ID
+NORMS: list[float] = []
 
 # Weights
 TITLE_WEIGHT = 5.0
@@ -69,11 +71,13 @@ def load_index() -> None:
     """
     If the lexicon, doc. dictionary, doc. count, and index stream haven't been loaded yet, load them
     """
-    global INDEX_FILE, LEXICON, DOC_DICT, DOC_COUNT
+    global INDEX_FILE, LEXICON, DOC_DICT, DOC_COUNT, NORMS
 
     if LEXICON is None:
         with open("lexicon.json", "r", encoding="utf-8") as file:
             LEXICON = json.load(file)
+        with open("doc_norms.json", "r", encoding="utf-8") as file:
+            NORMS = json.load(file)
 
         # json.load() loads as dict[str, str]; need to convert to dict[int, str]
         with open("doc_dict.json", "r", encoding="utf-8") as file:
@@ -151,12 +155,11 @@ def get_url(doc_id: int) -> str:
 
 
 
-def get_norm(doc_id: int) -> float: # TODO: implement norm calculation
+def get_norm(doc_id: int) -> float:
     """
-    Document length for cosine norming 
-        Note: 1.0 until norms are computed
+    Document length norm: sqrt(token count), floored at MIN_NORM_LEN tokens.
     """
-    return 1.0
+    return NORMS[doc_id]
 
 
 

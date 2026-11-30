@@ -13,7 +13,7 @@ LEXICON_PATH     = "lexicon.json"
 DOC_COUNT_PATH   = "doc_count.json"
 
 # dump-specific globals
-DUMP_EVERY = 10000  # hyperparameter of doc parses before dump NOTE: should be 10000 on non-debug runs
+DUMP_EVERY = 1000   # hyperparameter of doc parses before dump NOTE: should be 1000 on non-debug runs
 LAST_DUMP_COUNT = 0 # counts how many documents parsed since last dump
 PARTIAL_PATHS = []  # lists each partial file name before merge
 

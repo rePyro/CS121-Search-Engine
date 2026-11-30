@@ -1,0 +1,49 @@
+Record of Testing the Search Engine
+
+We started off by thinking of 10 searches that are rare, specific to a topic, and AND-accurate.
+1. cristina lopes - Returned information about the UCI staff member Cristina Lopes and her Mondego project.
+2. machine learning - Returned machine learning research and archives of machine learning content.
+3. ACM - Returned publication archives about the Association for Computing Machinery.
+4. master of software engineering - Returned ICS pages mentioning the program appeared as expected, but was beat by 
+two giant pages archiving DVD titles for a course named "H22." Notably, "of" appeared 3559 times and "master" 214 times, 
+with "softwar" and "engin" appearing only 38 and 9 time(s) respectively. ("softwar" and "engin" are post-Porter2 stemming, 
+which the search engine uses. I'll be using "incomplete" words like this whenever Porter2 stems it as so.)
+5. informatics - Returned faculty lists with people in the Department of Informatics, top being from informatics.uci.edu.
+6. graduate admissions - Returned graduate admission information, but also an old 2001 copy of the UCI catalogue appendix
+alongside a gigantic word list for a ICS class assignment, also from 2001.
+7. donald bren school - Returned "About" pages on the school, alongside news archives mentioning the school a lot.
+8. computer vision - Returned archives on computer vision alongside people who work on that field. Again, however, 
+two giant DVD title archives beat them, with "vision" appearing 439 times and "comput" 16 times.
+9. student affairs - Returned pages leading to the Student Affairs website. Those two DVD title archives appear again.
+10. study abroad - Returned some Student Affairs pages about study abroad, plus news archives that mention study abroad. 
+
+All of the searches performed under 150ms, with single-word searches or ones with rare words performing in under 10ms. 
+
+A notable amount of links led to "does not exist," "forbidden," or similar error pages, many links led to pre-2010 or 
+archive-style pages, and many others re-routed to the landing pages of the modern-day equivalent of the link, which makes 
+sense; the developer folder's content holds very stale links which may not work today. This specific error, therefore, 
+cannot be fixed with tweaking the search engine, but is good to note nonetheless.
+
+We then ran 10 more searches targeting weaknesses related to having common words, long natural-language searches, and nonsense.
+11. to be or not to be - Other than error pages, returned many really long pages of unrelated content. 
+12. the who - Returned a similar set of really long pages, including our two favorite DVD title archive pages.
+13. how to apply for a master of software engineering program at uci - Returned a quote archive of programming advice, 
+alongside lecture overviews and notes from different ICS classes; not really related to "master of software engineering,"
+likely due to those pages not having all of those words at once for AND searches. 
+14. cristina lopes machine learning ics 99999 - Returned zero results, likely due to no pages having all of these terms in 
+and AND fashion.
+15. ics 33 - Returned datasets, particularly many from "MATS_output," which when followed opens a error page. Nothing related
+to ICS 33 class content.
+16. computer science - Returned some class content which had many occurences, but not related to the study of computer science
+in particular. Did return a faculty list of people in the field of Computer Science, however.
+17. wqjrif student affairs - Returned zero results, likely due to "wqjrif" not being found in any page, despite also having 
+"student affairs" as a search known to perform well from a previous run.
+18. and the of to a - More nonsense, but particularly stress-testing the AND of many common words, coming out to 183.29ms. 
+Returned more dataset-like pages.
+19. how to do a hackathon - natural-language query, returning a mix of news archives and, more better, hackathon information.
+20. what is ics - natural-language query + common words, returning all old course content.
+
+After these tests, we identified a few common problems:
+A. Giant database-like pages of irrelevant overall content commonly beat more relevant, shorter pages. 
+B. Many queries with common words mixed with few rare words caused pages relevant to the rare words to be less highly ranked.
+C. Queries that are long or contain nonsense returned very few, if any, pages. 

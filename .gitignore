@@ -6,6 +6,7 @@ developer.zip
 developer/
 developer_mini/
 developer_tiny/
+developer_results/
 /index
 index.txt
 __pycache__/

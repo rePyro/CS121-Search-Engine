@@ -3,7 +3,7 @@ import index_API
 
 import time
 
-# Terms appearing on >=X% of pages will be considered too common to be informative
+# Terms appearing on >X% of pages will be considered too common to be informative
 COMMON_DF_FRACTION = 0.20
 
 class SearchResult:

@@ -47,3 +47,38 @@ After these tests, we identified a few common problems:
 A. Giant database-like pages of irrelevant overall content commonly beat more relevant, shorter pages. 
 B. Many queries with common words mixed with few rare words caused pages relevant to the rare words to be less highly ranked.
 C. Queries that are long or contain nonsense returned very few, if any, pages. 
+
+To fix these, we added three changes:
+1. Length normalization was added into the search engine's scoring formula to punish huge pages.
+2. "common terms," defined by appearing in more than 20% of documents (COMMON_DF_FRACTION = 0.20),
+will be removed from search queries entirely, leaving the more rare words to guide searches. If a search is made
+of all "common terms" however, the search will remain the same as before.
+3. Nonsense words that never appear in any document is dropped from search queries entirely, and if the results are
+still below k (hyperparameter defining how many top matches will be shown), the default AND search will be relaxed 
+to OR, bringing up results where at least one of the terms appear in the document instead of all of them. Any full-match
+documents (AKA documents containing all terms) will take priority in ranking over partial-match documents, even if the
+"score" of the partial-match documents are higher than some of the full-match documents.
+
+With these changes, we re-ran the 20 searches. While a few changed minorly, most improved significantly. I've listed
+the most significant improvements below. 
+
+cristina lopes - specifically hit Cristina Lopes' news and faculty profile.
+machine learning - exclusively hit cml (Center for Machine Learning) pages, showing news and courses.
+ACM - hit ACM fellows lists, alongside ACM-related news and awards.
+master of software engineering - exclusively hit mswe (Master of Software Engineering) pages, showing core landing pages.
+computer vision - hit mostly vision pages, showing links and people pages, alongside some old news about computer vision. 
+how to apply for a master of software engineering program at uci - exclusively hit graduate academic advising websites.
+cristina lopes machine learning ics 99999 - found some pages related to Cristina Lopes and faculty in general this time.
+ics 33 - while it mostly returned small sites that had "ics" and "33" somewhere, it did return an ICS 33 course page as top result.
+wqjrif student affairs - with "wqjrif" getting removed, it returned the exact results that the query "student affairs" gave.
+how to do a hackathon - hit more news and announcement pages about hackathons than before.
+
+These changes, while vastly changing the resulting links, did not increase the "practical" value of some searches.
+
+informatics, graduate admissions, student affairs, study abroad - linked to more concise pages, but otherwise the same.
+donald bren school - linked to some error pages instead of old news, around the same amount of "About" pages. 
+to be or not to be, the who, what is ics, computer science - still largely irrelevant search results.
+and the of to a - actually performed slower at 212.75ms, likely due to hitting more pages because some, but not all words 
+were "common," with the AND intersection ending up larger and longer to parse. 
+
+All searches, regardless of their practical performance, executed under 300ms and did not load the full index into memory.

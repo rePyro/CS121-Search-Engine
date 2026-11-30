@@ -6,6 +6,12 @@ import time
 import contextlib
 from typing import TextIO, BinaryIO
 import heapq
+import gc
+
+# ignore a particular warning from bs4 to clean up terminal output
+import warnings
+from bs4 import XMLParsedAsHTMLWarning
+warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 # merge-specific globals
 FINAL_INDEX_PATH = "index_final.txt"
@@ -13,9 +19,11 @@ LEXICON_PATH     = "lexicon.json"
 DOC_COUNT_PATH   = "doc_count.json"
 
 # dump-specific globals
-DUMP_EVERY = 1000   # hyperparameter of doc parses before dump NOTE: should be 1000 on non-debug runs
-LAST_DUMP_COUNT = 0 # counts how many documents parsed since last dump
-PARTIAL_PATHS = []  # lists each partial file name before merge
+LAST_DUMP_COUNT = 0   # counts how many documents parsed since last dump
+PARTIAL_PATHS = []    # lists each partial file name before merge
+POSTING_COUNT = 0     # counts how many postings are in memory
+MAX_POSTINGS = 100000 # max amount of Postings that can be loaded into memory before dumping
+
 
 # general globals
 DOC_ID_COUNT = 0                # counts how many documents were parsed for ID purposes
@@ -26,39 +34,53 @@ DOC_DICT = {}                   # tracks each document's ID and URL as a pair
 START_TIME = time.time()        # tracks start time for debug logging
 DOC_DICT_PATH = "doc_dict.json" # file name of the document dictionary
 
+
+
 def index(filepath: str) -> None:
     """
     Attempt to extract the word frequencies from the URL in filepath, updating relevant global values.
     """
     # global, to save reassignment across runtime (mutators/accessors don't need global)
-    global DOC_ID_COUNT, SKIPPED_DUPE_COUNT, LAST_DUMP_COUNT
+    global DOC_ID_COUNT, SKIPPED_DUPE_COUNT, LAST_DUMP_COUNT, POSTING_COUNT
 
     with open(filepath, "r", encoding="utf-8") as f:
         file_json = json.load(f)
 
     # defrag the URL
-    url, _ = urldefrag(file_json["url"]) 
+    url, _ = urldefrag(file_json["url"])
 
     # if URL was already seen, increment SKIPPED_DUPE_COUNT and exit
-    if url in SEEN_URLS:  
+    if url in SEEN_URLS:
         SKIPPED_DUPE_COUNT += 1
         return
 
-    # attempt to extract word frequencies from file_json
-    freqs, title, heading, emphasis = helpers.extract_word_frequency(file_json["content"])
+    # keep only the page text, and drop the rest of the JSON dict
+    content = file_json["content"]
+    content_len = len(content)
+    del file_json
+
+    # attempt to extract word frequencies from the page text
+    freqs, title, heading, emphasis = helpers.extract_word_frequency(content)
+    del content  # the raw HTML is no longer needed
+
+    # only force a garbage collection on big pages (gc.collect is slow when lots of postings are in memory)
+    if content_len > 1_000_000:
+        gc.collect()
 
     # after extract_word_frequency succeeds, increment DOC_ID_COUNT + LAST_DUMP_COUNT and register to DOC_DICT and SEEN_URLS
-    DOC_ID_COUNT += 1 
+    DOC_ID_COUNT += 1
     LAST_DUMP_COUNT += 1
     DOC_DICT[DOC_ID_COUNT] = url
     SEEN_URLS.add(url)
 
-    # for every word-freqency pair, append it to the POSTING_LIST
+    # for every word-frequency pair, append it to the POSTING_LIST
     for word, tf in freqs.items():
-        # if word isn't in POSTING_LIST, default-initialize; append Posting data
         POSTING_LIST.setdefault(word, []).append(
             [DOC_ID_COUNT, tf, title[word], heading[word], emphasis[word], 0, []]
         )
+
+    # one posting per unique term in this document
+    POSTING_COUNT += len(freqs)
 
 
 
@@ -67,7 +89,7 @@ def dump() -> None:
     Write the data in POSTING_LIST into a new partial file, updating relevant global values. 
     """
     # global, to save reassignment across runtime
-    global LAST_DUMP_COUNT
+    global LAST_DUMP_COUNT, POSTING_COUNT
 
     # if "partials" directory doesn't exist, make one.
     os.makedirs("partials", exist_ok=True)
@@ -84,13 +106,16 @@ def dump() -> None:
             # Writes to file, example format: "bacon\t[[1,11,1,0,0,0,[]],[2,222,0,22,2,0,[]]]\n"
             file.write(f"{token}\t{postings_json}\n")
 
-    # NOTE: debug statement
-    # print(f"dumped {new_file} after {LAST_DUMP_COUNT} documents indexed; total of {int(time.time() - START_TIME)} seconds elapsed, {SKIPPED_DUPE_COUNT} skipped docs")
+    # NOTE: debug statement (POSTING_COUNT is printed before it gets reset below)
+    print(f"dumped {new_file} after {LAST_DUMP_COUNT} documents and {POSTING_COUNT} postings; total of {int(time.time() - START_TIME)} seconds elapsed, {SKIPPED_DUPE_COUNT} skipped docs")
     
-    # track new_file in PARTIAL_PATHS, clear the POSTING_LIST, and reset LAST_DUMP_COUNT counter
+    # track new_file in PARTIAL_PATHS, clear the POSTING_LIST, and reset the counters
     PARTIAL_PATHS.append(new_file)
     POSTING_LIST.clear()
+    helpers.clear_stemmer_cache()
     LAST_DUMP_COUNT = 0
+    POSTING_COUNT = 0
+    gc.collect()
 
 
 
@@ -137,8 +162,6 @@ def _pop_and_merge_term(min_heap: list[tuple[str, int, str]]) -> tuple[list[list
         combined_postings.extend(json.loads(postings_json))
 
     return combined_postings, smallest_term, used_files
-
-
 
 def merge(partial_paths: list[str]) -> None:
     """
@@ -221,8 +244,8 @@ def main():
             except Exception as e:
                 print("ERROR indexing file: ", path, type(e).__name__, e)
 
-            # dump to a partial file every DUMP_EVERY successfully-indexed files
-            if (LAST_DUMP_COUNT >= DUMP_EVERY): 
+            # dump to a partial file once enough postings are held in memory
+            if POSTING_COUNT >= MAX_POSTINGS:
                 dump()
 
     # dump remaining items in POSTING_LIST, if there are any

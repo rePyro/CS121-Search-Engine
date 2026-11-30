@@ -62,8 +62,12 @@ def extract_word_frequency(content: str) -> tuple[Counter[str], Counter[str], Co
     title: Counter[str]    = _count_tags(soup, ["title"])
     heading: Counter[str]  = _count_tags(soup, ["h1", "h2", "h3"])
     emphasis: Counter[str] = _count_tags(soup, ["h4", "h5", "h6", "strong", "b"])
-    
+
+    soup.decompose()
     return (all_words, title, heading, emphasis)
+
+def clear_stemmer_cache() -> None:
+    _stemmer_cache.clear()
 
 # def get_unique_words(content: str) -> set[str]:
 #     """

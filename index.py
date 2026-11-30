@@ -27,6 +27,9 @@ START_TIME = time.time()        # tracks start time for debug logging
 DOC_DICT_PATH = "doc_dict.json" # file name of the document dictionary
 
 def index(filepath: str) -> None:
+    """
+    Attempt to extract the word frequencies from the URL in filepath, updating relevant global values.
+    """
     # global, to save reassignment across runtime (mutators/accessors don't need global)
     global DOC_ID_COUNT, SKIPPED_DUPE_COUNT, LAST_DUMP_COUNT
 
@@ -60,6 +63,9 @@ def index(filepath: str) -> None:
 
 
 def dump() -> None:
+    """
+    Write the data in POSTING_LIST into a new partial file, updating relevant global values. 
+    """
     # global, to save reassignment across runtime
     global LAST_DUMP_COUNT
 
@@ -231,17 +237,21 @@ def main():
     merge(PARTIAL_PATHS)
 
     # NOTE: debug print statements
-    # print("Indexing has completed! yippee! here's the debug statements")
-    # print("partial files:", len(PARTIAL_PATHS))
-    # total_kb = sum(helpers.get_file_size_kb(p) for p in PARTIAL_PATHS)
-    # print("partials total KB:", total_kb)
-    # with open(DOC_COUNT_PATH, "r", encoding="utf-8") as file:
-    #     print("document count:", json.load(file)["N"])
-    # with open(LEXICON_PATH, "r", encoding="utf-8") as file:
-    #         print("unique terms:", len(json.load(file)))
-    # print("index KB:", helpers.get_file_size_kb(FINAL_INDEX_PATH))
-    # print("fragment duplicates skipped:", SKIPPED_DUPE_COUNT)
-    # print("elapsed seconds:", int(time.time() - START_TIME))
+    print("Indexing has completed! yippee! here's the debug statements")
+    print("elapsed seconds:", int(time.time() - START_TIME))
+
+    print("\nIndex stats (Milestone 1):")
+    with open(DOC_COUNT_PATH, "r", encoding="utf-8") as file:
+        print("document count:", json.load(file)["N"])
+    with open(LEXICON_PATH, "r", encoding="utf-8") as file:
+            print("unique terms:", len(json.load(file)))
+    print("index KB:", helpers.get_file_size_kb(FINAL_INDEX_PATH))
+
+    print("\nPartial stats:")
+    print("partial files:", len(PARTIAL_PATHS))
+    total_kb = sum(helpers.get_file_size_kb(p) for p in PARTIAL_PATHS)
+    print("partials total KB:", total_kb)
+    print("fragment duplicates skipped:", SKIPPED_DUPE_COUNT)
 
 if __name__ == "__main__":
   main()
